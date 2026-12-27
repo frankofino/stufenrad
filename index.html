@@ -85,8 +85,8 @@ h1{font-family:var(--f-display);font-size:1.6rem;line-height:1.1;margin:0;letter
 .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--fam);margin-right:5px;vertical-align:-1px}
 
 /* Instrumentenfeld */
-.stage{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding-block:6px}
-@media (min-width:860px){.stage{top:calc(env(safe-area-inset-top,0px) + 12px)}}
+.stage{z-index:5;background:var(--bg);padding-block:6px}
+@media (min-width:860px){.stage{position:sticky;top:calc(env(safe-area-inset-top,0px) + 12px)}}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px;border-top:4px solid var(--fam)}
 .st-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
 .st-name{min-width:0}
@@ -109,6 +109,24 @@ h1{font-family:var(--f-display);font-size:1.6rem;line-height:1.1;margin:0;letter
 .fb-str{stroke:var(--muted);}
 .fb-txt{fill:var(--muted);font-size:9px;text-anchor:middle;font-family:var(--f-body)}
 .fb-mk{fill:var(--key-edge);opacity:.6}
+/* Akkordgriff */
+.grip{display:flex;align-items:center;justify-content:center;gap:12px}
+.inst svg.chordbox{width:190px;max-width:55%;min-width:0;flex:0 0 auto}
+@media (min-width:600px){.inst svg.chordbox{width:230px}}
+.cb-str{stroke:var(--muted);stroke-width:1.3}
+.cb-fret{stroke:var(--key-edge);stroke-width:1.4}
+.cb-nut{stroke:var(--ink);stroke-width:6;stroke-linecap:round}
+.cb-mark{fill:var(--muted);font:700 15px var(--f-body);text-anchor:middle;dominant-baseline:central}
+.cb-pos{fill:var(--ink);font:700 14px var(--f-body);text-anchor:end;dominant-baseline:central}
+.cb-lab{fill:var(--muted);font:600 12px var(--f-body);text-anchor:middle}
+.cb-bar{fill:color-mix(in srgb,var(--fam) 30%,var(--surface))}
+.grip-side{display:flex;flex-direction:column;gap:8px;min-width:0;flex:0 1 220px;align-items:flex-start}
+.grip-tab{font:700 1rem var(--f-body);letter-spacing:.08em;font-variant-numeric:tabular-nums}
+.grip-info{margin:0;color:var(--muted);font-size:.78rem;line-height:1.4}
+.grip-nav{display:flex;align-items:center;gap:8px}
+.grip-nav button{border:1px solid var(--line);background:var(--surface);border-radius:999px;width:38px;height:38px;font-size:1.1rem;cursor:pointer}
+.grip-nav button:disabled{opacity:.35;cursor:default}
+.grip-nav span{font-size:.85rem;font-weight:600;font-variant-numeric:tabular-nums}
 
 /* Nächster Akkord */
 .next{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
@@ -268,7 +286,7 @@ NEXT.harm=Object.assign({},NEXT.nat,{
   5:[[4,3,'Zur Dominante'],[3,2,'Zur Subdominante'],[1,2,'Vorbereitung']],
   6:[[0,3,'Auflösung']]});
 
-let S={pos:0,mode:'dur',enh:'sharp',sev:false,minor:'nat',inst:'piano',deg:0,view:'chord',sound:true};
+let S={pos:0,mode:'dur',enh:'sharp',sev:false,minor:'nat',inst:'piano',deg:0,view:'chord',sound:true,voice:0};
 try{const s=JSON.parse(localStorage.getItem('stufenrad-v1')||'null'); if(s) S=Object.assign(S,s);}catch(e){}
 function save(){try{localStorage.setItem('stufenrad-v1',JSON.stringify(S));}catch(e){}}
 
@@ -433,6 +451,86 @@ function guitar(pcs){
   [3,5,7,9,12].forEach(f=>h+=`<text class="fb-txt" x="${NX+(f-.5)*FW}" y="${Hd-6}">${f}</text>`);
   return `<svg viewBox="0 0 ${Wd} ${Hd}" role="img" aria-label="Gitarrengriffbrett">${h}</svg>`;
 }
+/* ---------- Akkordgriffe für Gitarre ---------- */
+const TUNE=[40,45,50,55,59,64], SNAME=['E','A','D','G','H','e'];
+const VCACHE={};
+function voicings(c){
+  const root=c.notes[0].pc, pcs=c.notes.map(n=>n.pc), need=new Set(pcs);
+  const key=pcs.join(','); if(VCACHE[key]) return VCACHE[key];
+  const opt=(pcs.length===4&&c.ints.includes(7))?(root+7)%12:null;
+  const found=new Map();
+  for(let p=0;p<=10;p++){
+    const lo=Math.max(1,p), hi=p===0?3:p+3;
+    const opts=TUNE.map(m=>{const o=[-1]; if(need.has(m%12)) o.push(0); for(let f=lo;f<=hi;f++) if(need.has((m+f)%12)) o.push(f); return o;});
+    const cur=[0,0,0,0,0,0];
+    (function rec(i){ if(i===6){ judge(cur.slice()); return; } for(const f of opts[i]){ cur[i]=f; rec(i+1); } })(0);
+  }
+  function judge(s){
+    const k=s.join(','); if(found.has(k)) return;
+    const first=s.findIndex(f=>f>=0); if(first<0) return;
+    for(let i=first;i<5;i++) if(s[i]<0) return;
+    const count=s.filter(f=>f>=0).length; if(count<4) return;
+    if((TUNE[first]+s[first])%12!==root) return;
+    const got=new Set(); s.forEach((f,i)=>{ if(f>=0) got.add((TUNE[i]+f)%12); });
+    for(const pc of need) if(!got.has(pc)&&pc!==opt) return;
+    const fr=s.filter(f=>f>0), minF=fr.length?Math.min(...fr):0, maxF=fr.length?Math.max(...fr):0;
+    if(maxF-minF>3) return;
+    let barre=null;
+    if(fr.length>4){
+      const a=s.indexOf(minF), b=s.reduce((m,f,i)=>f>0?i:m,-1);
+      for(let i=a;i<=b;i++) if(s[i]<=0) return;
+      if(1+fr.filter(f=>f>minF).length>4) return;
+      barre={fret:minF,from:a,to:b};
+    }
+    const opens=s.filter(f=>f===0).length;
+    if(opens&&maxF>5) return;
+    let score=minF*2.2+(maxF-minF)*0.8+(maxF-minF===3?1.5:0)+(maxF>3?opens*2.5:0)+(maxF-minF===3&&opens?2:0)-count*1.2+first+(s[5]<0?3:0)+(barre?1.5:0)-(minF<=3?opens*0.6:0);
+    if(opt!==null&&!got.has(opt)) score+=1.5;
+    found.set(k,{s,minF,maxF,barre,score});
+  }
+  const sorted=[...found.values()].sort((a,b)=>a.score-b.score), pick=[];
+  for(const v of sorted){ const pos=v.minF||1; if(pick.every(q=>Math.abs((q.minF||1)-pos)>=2)) pick.push(v); if(pick.length===5) break; }
+  pick.sort((a,b)=>a.minF-b.minF); return VCACHE[key]=pick;
+}
+function noteOn(c,midi){ const pc=midi%12; return c.notes.find(n=>n.pc===pc); }
+function chordBox(c,v){
+  const X0=46,SW=30,Y0=46,FH=34,NF=5, x=i=>X0+i*SW;
+  const start=v.maxF<=5?1:v.minF;
+  let h='';
+  for(let f=0;f<=NF;f++) h+=`<line class="cb-fret" x1="${x(0)}" y1="${Y0+f*FH}" x2="${x(5)}" y2="${Y0+f*FH}"/>`;
+  if(start===1) h+=`<line class="cb-nut" x1="${x(0)}" y1="${Y0}" x2="${x(5)}" y2="${Y0}"/>`;
+  else h+=`<text class="cb-pos" x="${x(0)-14}" y="${Y0+FH/2}">${start}.</text>`;
+  for(let i=0;i<6;i++) h+=`<line class="cb-str" x1="${x(i)}" y1="${Y0}" x2="${x(i)}" y2="${Y0+NF*FH}" stroke-width="${1+(5-i)*0.35}"/>`;
+  if(v.barre){ const y=Y0+(v.barre.fret-start+.5)*FH;
+    h+=`<rect class="cb-bar" x="${x(v.barre.from)-12}" y="${y-12}" width="${x(v.barre.to)-x(v.barre.from)+24}" height="24" rx="12"/>`; }
+  v.s.forEach((f,i)=>{
+    if(f<0){ h+=`<text class="cb-mark" x="${x(i)}" y="${Y0-16}">×</text>`; return; }
+    const n=noteOn(c,TUNE[i]+f), isRoot=n&&n.pc===c.notes[0].pc, nm=n?n.name:'';
+    if(f===0){ h+=`<circle class="dot-out" cx="${x(i)}" cy="${Y0-16}" r="10"/><text class="dl" style="fill:var(--fam)" x="${x(i)}" y="${Y0-16}" font-size="${nm.length>3?7:9}">${nm}</text>`; return; }
+    const y=Y0+(f-start+.5)*FH;
+    h+=`<circle class="dot${isRoot?' root':''}" cx="${x(i)}" cy="${y}" r="12"/><text class="dl" x="${x(i)}" y="${y}" font-size="${nm.length>3?7.5:9.5}">${nm}</text>`;
+  });
+  SNAME.forEach((n,i)=>h+=`<text class="cb-lab" x="${x(i)}" y="${Y0+NF*FH+18}">${n}</text>`);
+  return `<svg class="chordbox" viewBox="0 0 ${x(5)+30} ${Y0+NF*FH+26}" role="img" aria-label="Akkordgriff ${c.sym}">${h}</svg>`;
+}
+function gripHTML(c){
+  const vs=voicings(c); if(!vs.length) return null;
+  if(S.voice>=vs.length) S.voice=0;
+  const v=vs[S.voice];
+  const tab=v.s.map(f=>f<0?'x':f).join(' ');
+  const where=v.minF===0?'Offene Lage':(v.minF+'. Bund')+(v.barre?' · Barré':'');
+  return `<div class="grip">${chordBox(c,v)}<div class="grip-side">`+
+    `<div class="grip-nav"><button type="button" class="vbtn" data-d="-1" aria-label="Vorheriger Griff" ${S.voice===0?'disabled':''}>‹</button>`+
+    `<span aria-label="Griff ${S.voice+1} von ${vs.length}">${S.voice+1} / ${vs.length}</span>`+
+    `<button type="button" class="vbtn" data-d="1" aria-label="Nächster Griff" ${S.voice===vs.length-1?'disabled':''}>›</button></div>`+
+    `<div class="grip-tab" aria-label="Tabulatur von tiefer E- bis hoher e-Saite">${tab}</div>`+
+    `<p class="grip-info">${where}<br>× nicht spielen<br>○ leere Saite<br>dunkler Punkt = Grundton</p></div></div>`;
+}
+function currentVoicing(sc){
+  if(S.inst!=='guitar'||S.view==='scale') return null;
+  const vs=voicings(chordOn(sc,S.deg)); return vs[S.voice]||vs[0]||null;
+}
+
 function currentItems(sc){
   if(S.view==='scale'){
     const items=sc.map((n,i)=>({abs:n.abs,name:n.name,root:i===0}));
@@ -471,7 +569,11 @@ function renderStage(sc){
   }
   const inst=document.getElementById('inst');
   if(S.inst==='piano') inst.innerHTML=piano(cur.items);
-  else { const m=new Map(); cur.items.forEach(it=>{ if(!m.has(it.abs%12)||it.root) m.set(it.abs%12,{name:it.name,root:it.root}); }); inst.innerHTML=guitar(m); }
+  else {
+    const g=S.view==='scale'?null:gripHTML(cur.c);
+    if(g) inst.innerHTML=g;
+    else { const m=new Map(); cur.items.forEach(it=>{ if(!m.has(it.abs%12)||it.root) m.set(it.abs%12,{name:it.name,root:it.root}); }); inst.innerHTML=guitar(m); }
+  }
 }
 
 /* ---------- Segmente ---------- */
@@ -505,26 +607,31 @@ function tone(midi,t0,dur){
 function playCurrent(){
   const c=ac(); if(!c) return; const sc=buildScale(); const cur=currentItems(sc); const t=c.currentTime+.03;
   if(S.view==='scale'){ cur.items.forEach((it,i)=>tone(57+it.abs,t+i*.26,.5)); }
-  else { cur.items.forEach((it,i)=>tone(57+it.abs,t+i*.09,1.8)); }
+  else {
+    const v=currentVoicing(sc);
+    if(v) v.s.forEach((f,i)=>{ if(f>=0) tone(TUNE[i]+f,t+i*.045,2.2); });
+    else cur.items.forEach((it,i)=>tone(57+it.abs,t+i*.09,1.8));
+  }
 }
 
 /* ---------- Ereignisse ---------- */
 function pickKey(ring,pos){
   const mode=ring==='o'?'dur':'moll';
   if(pos===6&&S.pos===6&&S.mode===mode) S.enh=S.enh==='sharp'?'flat':'sharp';
-  S.pos=pos; S.mode=mode; S.deg=0; render(); if(S.sound) playCurrent();
+  S.pos=pos; S.mode=mode; S.deg=0; S.voice=0; render(); if(S.sound) playCurrent();
 }
 const circ=document.getElementById('circle');
 circ.addEventListener('click',e=>{const g=e.target.closest('g[data-pos]'); if(g) pickKey(g.dataset.ring,+g.dataset.pos);});
 circ.addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ') return; const g=e.target.closest('g[data-pos]'); if(g){e.preventDefault(); pickKey(g.dataset.ring,+g.dataset.pos);}});
 document.getElementById('enh').addEventListener('click',()=>{S.enh=S.enh==='sharp'?'flat':'sharp'; render();});
-document.getElementById('chords').addEventListener('click',e=>{const b=e.target.closest('.row'); if(!b) return; S.deg=+b.dataset.deg; S.view='chord'; render(); if(S.sound) playCurrent();});
+document.getElementById('chords').addEventListener('click',e=>{const b=e.target.closest('.row'); if(!b) return; S.deg=+b.dataset.deg; S.view='chord'; S.voice=0; render(); if(S.sound) playCurrent();});
+document.getElementById('inst').addEventListener('click',e=>{const b=e.target.closest('.vbtn'); if(!b||b.disabled) return; S.voice=Math.max(0,S.voice+(+b.dataset.d)); render(); if(S.sound) playCurrent();});
 document.getElementById('scale').addEventListener('click',()=>{S.view='scale'; render(); if(S.sound) playCurrent();});
 document.querySelectorAll('.seg').forEach(seg=>seg.addEventListener('click',e=>{
   const b=e.target.closest('button'); if(!b) return; const k=seg.dataset.key;
-  if(k==='sev') S.sev=b.dataset.val==='1'; else S[k]=b.dataset.val; render();
+  if(k==='sev') S.sev=b.dataset.val==='1'; else S[k]=b.dataset.val; S.voice=0; render();
 }));
-document.getElementById('nextRow').addEventListener('click',e=>{const b=e.target.closest('.nx'); if(!b) return; S.deg=+b.dataset.deg; S.view='chord'; render(); if(S.sound) playCurrent();});
+document.getElementById('nextRow').addEventListener('click',e=>{const b=e.target.closest('.nx'); if(!b) return; S.deg=+b.dataset.deg; S.view='chord'; S.voice=0; render(); if(S.sound) playCurrent();});
 document.getElementById('play').addEventListener('click',playCurrent);
 document.getElementById('snd').addEventListener('click',()=>{S.sound=!S.sound; render();});
 render();
